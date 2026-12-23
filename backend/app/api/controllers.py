@@ -1,4 +1,5 @@
 import json
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
@@ -9,6 +10,7 @@ from app.services.controller_service import controller_service
 from app.core.auth import authorize_organization, get_current_user
 from app.core.database import get_db
 from app.core.security import encrypt_credentials
+from app.core.adapter_factory import IncompleteControllerConfigError, UnsupportedVendorError
 from app.models import Controller, Role, User
 from app.schemas.platform import ControllerCreate, ControllerOut, ControllerUpdate
 
@@ -113,6 +115,7 @@ def update_controller(
         controller.connection_settings = json.dumps(payload.connection_settings)
     db.commit()
     db.refresh(controller)
+    controller_service.registry.remove(controller_id)
     return controller
 
 
@@ -128,6 +131,7 @@ def delete_controller(
     authorize_organization(user, controller.organization_id)
     db.delete(controller)
     db.commit()
+    controller_service.registry.remove(controller_id)
 
 
 @router.post("/{controller_id}/test")
@@ -140,26 +144,45 @@ async def test_controller_connection(
     if not controller:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Controller not found.")
     authorize_organization(user, controller.organization_id)
-    if controller.vendor != "omada":
-        return {
-            "available": False,
-            "status": "unsupported",
-            "error": f"Live connectivity is not implemented for {controller.vendor}.",
-            "collected_at": None,
-        }
     try:
-        result = await controller_service.check_health(controller_id)
+        result = await controller_service.check_health(controller_id, db)
         controller.status = "healthy" if result["available"] else "unavailable"
         controller.last_error = str(result["error"]) if result["error"] else None
+        if result["available"]:
+            controller.last_successful_communication = datetime.now(timezone.utc)
         db.commit()
-        return result
+        return {
+            **result,
+            "collected_at": datetime.now(timezone.utc).isoformat(),
+        }
     except ControllerNotRegisteredError:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Controller adapter is not registered.")
+    except (IncompleteControllerConfigError, UnsupportedVendorError) as exc:
+        controller.status = "unavailable"
+        controller.last_error = str(exc)
+        db.commit()
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Controller configuration is invalid.") from exc
+    except Exception as exc:
+        controller.status = "unavailable"
+        controller.last_error = "Unable to complete the controller health check."
+        db.commit()
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Unable to complete the controller health check.") from exc
 
 
 @router.get("/{controller_id}/sites")
-async def get_controller_sites(controller_id: str):
+async def get_controller_sites(
+    controller_id: str,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    if isinstance(db, Session):
+        controller = db.get(Controller, controller_id)
+        if not controller:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Controller not found.")
+        authorize_organization(user, controller.organization_id)
     try:
+        if isinstance(db, Session):
+            return await controller_service.get_normalized_sites(controller_id, db)
         return await controller_service.get_normalized_sites(controller_id)
 
     except ControllerNotRegisteredError:
@@ -176,12 +199,21 @@ async def get_controller_sites(controller_id: str):
 
 
 @router.get("/{controller_id}/sites/{site_id}/devices")
-async def get_controller_devices(controller_id: str, site_id: str):
+async def get_controller_devices(
+    controller_id: str,
+    site_id: str,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    if isinstance(db, Session):
+        controller = db.get(Controller, controller_id)
+        if not controller:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Controller not found.")
+        authorize_organization(user, controller.organization_id)
     try:
-        return await controller_service.get_normalized_devices(
-            controller_id,
-            site_id,
-        )
+        if isinstance(db, Session):
+            return await controller_service.get_normalized_devices(controller_id, site_id, db)
+        return await controller_service.get_normalized_devices(controller_id, site_id)
 
     except ControllerNotRegisteredError:
         raise HTTPException(
@@ -197,12 +229,21 @@ async def get_controller_devices(controller_id: str, site_id: str):
 
 
 @router.get("/{controller_id}/sites/{site_id}/clients")
-async def get_controller_clients(controller_id: str, site_id: str):
+async def get_controller_clients(
+    controller_id: str,
+    site_id: str,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    if isinstance(db, Session):
+        controller = db.get(Controller, controller_id)
+        if not controller:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Controller not found.")
+        authorize_organization(user, controller.organization_id)
     try:
-        return await controller_service.get_normalized_clients(
-            controller_id,
-            site_id,
-        )
+        if isinstance(db, Session):
+            return await controller_service.get_normalized_clients(controller_id, site_id, db)
+        return await controller_service.get_normalized_clients(controller_id, site_id)
 
     except ControllerNotRegisteredError:
         raise HTTPException(

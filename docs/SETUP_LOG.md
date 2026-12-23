@@ -142,3 +142,27 @@ Implement vendor-independent device management using the shared Device schema an
 - The frontend requires an account created through the bootstrap variables or user API.
 - PostgreSQL could not be launched in this environment because no PostgreSQL server binaries were available; the SQLAlchemy PostgreSQL URL and migration structure are implemented.
 - Historical monitoring storage is modeled but live core monitoring remains the implemented monitoring source.
+
+## Milestone: Database-Driven Adapter Registration
+
+**Status:** Implemented and tested
+**Date:** December 23, 2026
+
+### Completed
+
+- Added a centralized database adapter factory.
+- Refactored `OmadaClient` for controller-specific address, API key, Omada ID and SSL settings.
+- Preserved the legacy `OmadaClient` global-settings constructor behavior.
+- Added database controller resolution to `ControllerService`.
+- Added adapter cache signatures and cache refresh after controller updates.
+- Added cached-adapter cleanup after controller deletion.
+- Added disabled and unsupported vendor rejection.
+- Updated controller test, site, device, client, wireless and monitoring paths to resolve database adapters.
+- Updated monitoring and health checks to record actual success timestamps and errors.
+
+### Verified
+
+- Complete backend suite: 56 tests passed.
+- Frontend production build passed.
+- Frontend lint completed with the existing effect warnings and no errors.
+- Tests cover dynamic IDs, decryption, controller-specific settings, two Omada controllers, cache refresh, cleanup and disabled/unsupported cases.

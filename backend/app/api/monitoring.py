@@ -37,11 +37,13 @@ async def monitoring_overview(
         if not controller.enabled:
             controller_health.append({"id": controller.id, "status": "disabled", "available": False, "freshness": "unavailable", "collected_at": collected_at.isoformat()})
             continue
-        if controller.vendor != "omada":
-            controller_health.append({"id": controller.id, "status": "unsupported", "available": False, "freshness": "unavailable", "collected_at": collected_at.isoformat()})
-            continue
         try:
-            health = await controller_service.check_health(controller.id)
+            health = await controller_service.check_health(controller.id, db)
+            controller.status = "healthy" if health["available"] else "unavailable"
+            controller.last_error = str(health["error"]) if health.get("error") else None
+            if health["available"]:
+                controller.last_successful_communication = collected_at
+            db.commit()
         except ControllerNotRegisteredError:
             health = {"available": False, "status": "unavailable", "error": "Adapter is not registered."}
         controller_health.append({"id": controller.id, **health, "freshness": "live" if health["available"] else "unavailable", "collected_at": collected_at.isoformat()})
@@ -49,10 +51,10 @@ async def monitoring_overview(
         if not health.get("available"):
             continue
         try:
-            sites = await controller_service.get_normalized_sites(controller.id)
+            sites = await controller_service.get_normalized_sites(controller.id, db)
             for site in sites:
-                devices = await controller_service.get_normalized_devices(controller.id, site.id)
-                clients = await controller_service.get_normalized_clients(controller.id, site.id)
+                devices = await controller_service.get_normalized_devices(controller.id, site.id, db)
+                clients = await controller_service.get_normalized_clients(controller.id, site.id, db)
                 online = sum(1 for device in devices if device.status == "online")
                 offline = sum(1 for device in devices if device.status == "offline")
                 unknown = len(devices) - online - offline

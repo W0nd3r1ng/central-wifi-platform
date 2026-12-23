@@ -30,23 +30,36 @@ class OmadaClient(BaseControllerAdapter):
         "configuration": False,
     }
 
-    def __init__(self):
-        self.base_url = settings.OMADA_BASE_URL.rstrip("/")
-        self.omada_id = settings.OMADA_ID
-        self.api_key = settings.OMADA_API_KEY
+    def __init__(
+        self,
+        base_url: str | None = None,
+        api_key: str | None = None,
+        omada_id: str | None = None,
+        verify_ssl: bool | None = None,
+    ) -> None:
+        self.base_url = (base_url or settings.OMADA_BASE_URL).rstrip("/")
+        self.omada_id = omada_id or settings.OMADA_ID
+        self.api_key = api_key or settings.OMADA_API_KEY
+        self.verify_ssl = (
+            verify_ssl if verify_ssl is not None else settings.OMADA_VERIFY_SSL
+        )
 
     async def check_health(self) -> dict[str, Any]:
         try:
             await self.get_sites()
             return {"available": True, "status": "healthy", "error": None}
-        except Exception as exc:
-            return {"available": False, "status": "unavailable", "error": str(exc)}
+        except Exception:
+            return {
+                "available": False,
+                "status": "unavailable",
+                "error": "Controller health check failed.",
+            }
 
     async def get_sites(self) -> dict[str, Any]:
         url = f"{self.base_url}/openapi/v1/{self.omada_id}/sites"
 
         async with httpx.AsyncClient(
-            verify=settings.OMADA_VERIFY_SSL,
+            verify=self.verify_ssl,
             timeout=15.0
         ) as client:
             response = await client.get(
@@ -67,7 +80,7 @@ class OmadaClient(BaseControllerAdapter):
         )
 
         async with httpx.AsyncClient(
-            verify=settings.OMADA_VERIFY_SSL,
+            verify=self.verify_ssl,
             timeout=15.0
         ) as client:
             response = await client.get(
@@ -122,7 +135,7 @@ class OmadaClient(BaseControllerAdapter):
         combined: list[dict[str, Any]] = []
 
         async with httpx.AsyncClient(
-            verify=settings.OMADA_VERIFY_SSL,
+            verify=self.verify_ssl,
             timeout=15.0,
         ) as client:
             while True:

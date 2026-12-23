@@ -22,7 +22,7 @@ async def get_wireless_networks(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Controller not found.")
     authorize_organization(user, controller.organization_id)
     try:
-        adapter = controller_service.registry.get(controller_id)
+        adapter = controller_service.resolve_adapter(controller_id, db)
         networks = await adapter.get_wireless_networks(site_id)
         return {"freshness": "live", "capabilities": adapter.capabilities, "networks": networks}
     except ControllerNotRegisteredError:
@@ -47,7 +47,7 @@ async def update_wireless_network(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Controller not found.")
     authorize_organization(user, controller.organization_id)
     try:
-        adapter = controller_service.registry.get(controller_id)
+        adapter = controller_service.resolve_adapter(controller_id, db)
         return await adapter.configure_wireless_network(site_id, network_id, payload)
     except NotImplementedError as exc:
         raise HTTPException(status.HTTP_501_NOT_IMPLEMENTED, str(exc)) from exc
