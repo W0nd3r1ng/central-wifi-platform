@@ -20,10 +20,27 @@ class OmadaApiError(RuntimeError):
 
 
 class OmadaClient(BaseControllerAdapter):
+    vendor = "omada"
+    capabilities = {
+        "health": True,
+        "sites": True,
+        "devices": True,
+        "clients": True,
+        "wireless": False,
+        "configuration": False,
+    }
+
     def __init__(self):
         self.base_url = settings.OMADA_BASE_URL.rstrip("/")
         self.omada_id = settings.OMADA_ID
         self.api_key = settings.OMADA_API_KEY
+
+    async def check_health(self) -> dict[str, Any]:
+        try:
+            await self.get_sites()
+            return {"available": True, "status": "healthy", "error": None}
+        except Exception as exc:
+            return {"available": False, "status": "unavailable", "error": str(exc)}
 
     async def get_sites(self) -> dict[str, Any]:
         url = f"{self.base_url}/openapi/v1/{self.omada_id}/sites"

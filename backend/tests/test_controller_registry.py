@@ -12,12 +12,18 @@ from app.services.controller_service import ControllerService
 
 class MockAdapter(BaseControllerAdapter):
     def __init__(self) -> None:
+        self.vendor = "mock"
+        self.capabilities = {}
+        self.check_health = AsyncMock(return_value={"available": True, "status": "healthy"})
         self.get_sites = AsyncMock(return_value={"result": []})
         self.get_devices = AsyncMock(return_value={"result": []})
         self.get_clients = AsyncMock(return_value={"result": []})
         self.normalize_sites = Mock(return_value=[])
         self.normalize_devices = Mock(return_value=[])
         self.normalize_clients = Mock(return_value=[])
+
+    async def check_health(self) -> dict:
+        return {"available": True, "status": "healthy"}
 
     async def get_sites(self) -> dict:
         raise NotImplementedError

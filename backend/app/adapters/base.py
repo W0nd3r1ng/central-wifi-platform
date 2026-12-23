@@ -7,6 +7,23 @@ from app.schemas.site import Site
 
 
 class BaseControllerAdapter(ABC):
+    vendor: str
+    capabilities: dict[str, bool] = {}
+
+    async def get_wireless_networks(self, site_id: str) -> list[dict[str, Any]]:
+        if not self.capabilities.get("wireless", False):
+            raise NotImplementedError("Wireless network retrieval is not supported by this controller.")
+        raise NotImplementedError
+
+    async def configure_wireless_network(self, site_id: str, network_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+        if not self.capabilities.get("configuration", False):
+            raise NotImplementedError("Wireless configuration is not supported by this controller.")
+        raise NotImplementedError
+
+    @abstractmethod
+    async def check_health(self) -> dict[str, Any]:
+        raise NotImplementedError
+
     @abstractmethod
     async def get_sites(self) -> dict[str, Any]:
         """Retrieve raw site data from the controller."""

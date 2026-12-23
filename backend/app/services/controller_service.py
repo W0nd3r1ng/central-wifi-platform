@@ -53,6 +53,12 @@ class ControllerService:
         raw_clients = await adapter.get_clients(site_id)
         return adapter.normalize_clients(raw_clients, site_id)
 
+    async def check_health(self, controller_id: str) -> dict[str, Any]:
+        adapter = self.registry.get(controller_id)
+        if not hasattr(adapter, "check_health"):
+            return {"available": False, "status": "unsupported", "error": "Health check not implemented."}
+        return await adapter.check_health()
+
 
 controller_registry = ControllerRegistry()
 controller_registry.register(OMADA_CONTROLLER_ID, OmadaClient())
